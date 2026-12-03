@@ -10,15 +10,15 @@ import torch
 
 from src.augment import mix_batch
 from src.optimization import simulate_early_stopping
-from analyze_optimization import analyze
-from train import parse_args
+from experiments.analyze_optimization import analyze
+from experiments.train import parse_args
 
 
 class OptimizationTests(unittest.TestCase):
     def test_experiment_cli_maps_to_fixed_optimization_flags(self):
         for name, expected in (("t1", (True, False)), ("t2", (False, True)),
                                ("t3", (True, True))):
-            with patch("sys.argv", ["train.py", "--experiment", name,
+            with patch("sys.argv", ["experiments.train", "--experiment", name,
                                     "--augmentation", "a4"]):
                 args = parse_args()
             self.assertEqual((args.cosine, args.label_smoothing), expected)

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import torch
 
-from analyze_optimization import analyze
+from experiments.analyze_optimization import analyze
 from src.augment import STRATEGIES
 
 
@@ -56,7 +56,7 @@ def main():
     train_names = ("t1", "t2", "t3") if args.experiment == "all" else (
         (args.experiment,) if args.experiment in ("t1", "t2", "t3") else ())
     for name in train_names:
-        cmd = [sys.executable, str(Path(__file__).with_name("train.py")),
+        cmd = [sys.executable, "-m", "experiments.train",
                "--augmentation", args.augmentation, "--experiment", name,
                "--data-dir", str(args.data_dir),
                "--output-dir", str(output_root / name), "--device", args.device,

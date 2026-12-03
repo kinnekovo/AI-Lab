@@ -4,13 +4,13 @@ import csv
 import os
 from pathlib import Path
 
-os.environ.setdefault("MPLCONFIGDIR", str(Path(__file__).resolve().parent / ".mplconfig"))
+os.environ.setdefault("MPLCONFIGDIR", str(Path(__file__).resolve().parents[1] / ".mplconfig"))
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 HISTORY = ROOT / "outputs/optimization/a3/t3/history.csv"
 SIMULATIONS = ROOT / "outputs/optimization/a3/analysis/early_stopping_analysis.csv"
 OUTPUT = ROOT / "outputs/optimization/a3/analysis/early_stopping_figure.png"

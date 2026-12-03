@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from analyze_attention import MODEL_NAMES, analyze, load_run
+from experiments.analyze_attention import MODEL_NAMES, analyze, load_run
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
         return
     names = ("m1", "m2") if args.experiment == "all" else (args.experiment,)
     for name in names:
-        cmd = [sys.executable, str(Path(__file__).with_name("train.py")),
+        cmd = [sys.executable, "-m", "experiments.train",
                "--model", MODEL_NAMES[name], "--augmentation", config["augmentation"],
                "--cosine", "--label-smoothing",
                "--smoothing-epsilon", str(config["smoothing_epsilon"]),

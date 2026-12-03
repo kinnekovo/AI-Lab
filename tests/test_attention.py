@@ -10,7 +10,7 @@ from torch import nn
 
 from src.complexity import profile_model
 from src.model import CBAM, build_model
-from analyze_attention import analyze
+from experiments.analyze_attention import analyze
 
 
 class AttentionTests(unittest.TestCase):

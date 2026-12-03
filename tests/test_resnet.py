@@ -11,7 +11,7 @@ import torch
 from PIL import Image
 from torchvision import models
 
-from analyze_resnet import analyze
+from experiments.analyze_resnet import analyze
 from src.augment import train_transform
 from src.complexity import profile_model
 from src.data import IMAGENET_MEAN, IMAGENET_STD

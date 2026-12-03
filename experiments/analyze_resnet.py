@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from analyze_attention import load_run, plot_results
+from experiments.analyze_attention import load_run, plot_results
 from src.complexity import FLOP_CONVENTION, profile_model
 from src.data import IMAGENET_MEAN, IMAGENET_STD
 from src.model import build_model

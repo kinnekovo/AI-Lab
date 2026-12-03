@@ -3,7 +3,7 @@ import unittest
 import torch
 from torch.utils.data import TensorDataset
 
-from compare_augmentations import FixedOcclusion, first_epoch_at
+from experiments.compare_augmentations import FixedOcclusion, first_epoch_at
 
 
 class ComparisonTests(unittest.TestCase):

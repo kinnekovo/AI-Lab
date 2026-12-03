@@ -4,8 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from analyze_attention import load_run
-from analyze_resnet import analyze
+from experiments.analyze_attention import load_run
+from experiments.analyze_resnet import analyze
 
 
 def main():
@@ -31,7 +31,7 @@ def main():
         return
     names = ("r1", "r2") if args.experiment == "all" else (args.experiment,)
     for name in names:
-        cmd = [sys.executable, str(Path(__file__).with_name("train.py")),
+        cmd = [sys.executable, "-m", "experiments.train",
                "--data-dir", str(args.data_dir), "--output-dir", str(args.output_root / name),
                "--model", "resnet18", "--input-size", str(args.input_size),
                "--normalization", "imagenet", "--augmentation", config["augmentation"],
