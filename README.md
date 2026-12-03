@@ -11,11 +11,15 @@ data-project3/
 ├── run_optimization.py     # T0-T7 统一入口，复用 train.py
 ├── analyze_optimization.py # 离线早停与紧凑汇总图表
 ├── optimization_smoke.py  # 合成样本优化策略检查
+├── run_attention.py        # M0 复用 T3、M1/M2 顺序训练
+├── analyze_attention.py    # 注意力结构结果及复杂度汇总
+├── attention_smoke.py      # 注意力模型 GPU 合成样本检查
 ├── src/
 │   ├── config.py           # 实验配置
 │   ├── data.py             # 分层划分、训练集统计量、DataLoader
 │   ├── augment.py          # A0-A4 训练增强与混合标签
 │   ├── optimization.py     # T 实验定义和离线早停规则
+│   ├── complexity.py       # 统一口径的参数与近似 FLOPs 统计
 │   ├── split.py            # 不依赖 PyTorch 的可复用划分与统计
 │   ├── model.py            # 基础 CNN 与模型注册表
 │   ├── engine.py           # 通用训练/验证循环
@@ -116,3 +120,23 @@ $t0 = "outputs/$strategy"
 `--experiment t0` 只核对并复用第一阶段结果；`t4` 至 `t7` 只触发离线分析。若需要以其他 patience 为 T4-T7 主表口径，可用 `analyze_optimization.py --analysis-name analysis_p3 --patience 3` 创建另一个分析目录，不覆盖原报告。无论主表选择何值，`early_stopping_analysis.csv` 都包含 patience 3、5、8 的模拟结果。
 
 每组新训练写入 `outputs/optimization/<策略>/t1` 至 `t3`，包含配置、逐轮验证指标、实际使用的学习率、每轮耗时、最佳权重和真实测试结果。紧凑的汇总文件写入 `outputs/optimization/<策略>/analysis/`：`optimization_comparison.csv`、`early_stopping_analysis.csv`、验证 Loss/Accuracy 组合图及学习率曲线。T4-T7 的 `test_accuracy` 留空；若某个历史 T0 没有每轮耗时，节省时间也留空，绝不据此虚构数值。已有第一阶段目录不会被修改或覆盖。
+
+## 第三阶段：CBAM 与 Transformer 注意力机制
+
+M0 直接复用 `outputs/optimization/a3/t3`，不训练；M1 为原 CNN 三个卷积块各自在第二次 ReLU 与 MaxPool 之间加入 CBAM，通道缩减比 16、空间卷积核 7；M2 保留原三个卷积块，在 `256×4×4` 特征图之后加入可学习位置编码和单层 Transformer Encoder（16 个 256 维 token、4 头、FFN 512、dropout 0.1），最后对 token 取均值并接线性分类层。
+
+M1/M2 的 Mixup、Cosine Annealing、标签平滑 0.05、30 轮、数据划分、种子及其余训练配置都由已完成的 T3 读取。脚本拒绝覆盖已有运行目录；每组仍按最高验证准确率保存权重，测试集不参与调参。三个模型都提供 `gradcam_target_layer` 属性，指向最后一个卷积块的第二个卷积层，供后续可解释性实验复用。
+
+在本目录运行：
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe attention_smoke.py
+.\.venv\Scripts\python.exe run_attention.py --experiment all --output-root outputs/attention-manual
+```
+
+也可用 `--experiment m1` 或 `m2` 分别训练，之后运行 `.\.venv\Scripts\python.exe analyze_attention.py --output-root outputs/attention-manual` 汇总。M0 不复制、不改写；M1/M2 分别输出至 `outputs/attention-manual/m1`、`outputs/attention-manual/m2`，汇总表和三张紧凑图输出至 `outputs/attention-manual/analysis`。`attention_comparison.csv` 包含最佳验证准确率、测试准确率与普通交叉熵 Loss、可训练参数、近似前向 FLOPs、逐轮耗时之和及相对 M0 的变化。
+
+当前工作区的 `outputs/attention/m1` 保留了中断训练的前 7 轮，不能直接用默认目录重跑。完整重新训练请添加 `--output-root outputs/attention-manual`；M1、M2 和汇总均会写入该新目录。当前 checkpoint 只保存最佳模型权重，没有优化器与调度器状态，因此不能严格续训。
+
+FLOPs 口径：单张 `3×32×32` 图像、前向传播，乘法加法各算 1 FLOP；统计卷积、线性层及 Transformer 的 QKV/输出投影和 QK/AV 矩阵乘法。不计池化、归一化、激活、softmax、位置编码加法、注意力门控及反向传播。它是可复核的近似运算量，不等于实际训练速度；三个模型使用完全相同的统计口径。训练耗时取 `history.csv` 中 30 个 `epoch_seconds` 之和，不含数据加载前处理、最终测试和绘图。
