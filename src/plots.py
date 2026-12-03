@@ -12,7 +12,10 @@ def plot_history(history, output_dir: Path):
     epochs = [row["epoch"] for row in history]
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
     for ax, metric in zip(axes, ("loss", "accuracy")):
-        ax.plot(epochs, [r[f"train_{metric}"] for r in history], label="train")
+        train_values = [r[f"train_{metric}"] for r in history]
+        if all(value is not None for value in train_values):
+            label = "train (mixed targets)" if metric == "loss" and history[0]["train_accuracy"] is None else "train"
+            ax.plot(epochs, train_values, label=label)
         ax.plot(epochs, [r[f"val_{metric}"] for r in history], label="validation")
         ax.set(xlabel="Epoch", ylabel=metric.capitalize(), title=f"Training and validation {metric}")
         ax.grid(alpha=0.25)

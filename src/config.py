@@ -11,6 +11,13 @@ class ExperimentConfig:
     weight_decay: float = 1e-4
     num_workers: int = 2
     model_name: str = "baseline_cnn"
+    augmentation: str = "a0"
+    experiment: str | None = None
+    cosine: bool = False
+    label_smoothing: bool = False
+    smoothing_epsilon: float = 0.1
+    t_max: int = 30
+    eta_min: float = 1e-5
 
     def to_dict(self) -> dict:
         return asdict(self)
