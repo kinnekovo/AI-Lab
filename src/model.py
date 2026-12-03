@@ -1,5 +1,6 @@
 import torch
 from torch import nn
+from torchvision import models
 
 
 def conv_block(in_channels: int, out_channels: int, attention: nn.Module | None = None) -> nn.Sequential:
@@ -112,15 +113,42 @@ class TransformerCNN(BaselineCNN):
         return self.classifier(encoded.mean(dim=1))
 
 
+class ResNet18Classifier(nn.Module):
+    def __init__(self, num_classes: int = 10, pretrained: bool = False):
+        super().__init__()
+        weights = models.ResNet18_Weights.DEFAULT if pretrained else None
+        # Download/load errors propagate. There is deliberately no random-init fallback.
+        self.backbone = models.resnet18(weights=weights)
+        if pretrained:
+            expected = weights.get_state_dict(progress=False, check_hash=True)["conv1.weight"]
+            if not torch.equal(self.backbone.conv1.weight.detach().cpu(), expected):
+                raise RuntimeError("ImageNet pretrained ResNet-18 weights did not load correctly")
+        self.backbone.fc = nn.Linear(512, num_classes)
+        self.pretrained_weights_name = weights.name if weights is not None else None
+        self.pretrained_verified = bool(pretrained)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.backbone(x)
+
+    @property
+    def gradcam_target_layer(self) -> nn.Module:
+        return self.backbone.layer4[-1].conv2
+
+
 MODEL_REGISTRY = {
     "baseline_cnn": BaselineCNN,
     "cbam_cnn": CBAMCNN,
     "transformer_cnn": TransformerCNN,
+    "resnet18": ResNet18Classifier,
 }
 
 
-def build_model(name: str, num_classes: int = 10) -> nn.Module:
+def build_model(name: str, num_classes: int = 10, pretrained: bool = False) -> nn.Module:
     try:
+        if pretrained and name != "resnet18":
+            raise ValueError("Pretrained weights are supported only for resnet18")
+        if name == "resnet18":
+            return MODEL_REGISTRY[name](num_classes=num_classes, pretrained=pretrained)
         return MODEL_REGISTRY[name](num_classes=num_classes)
     except KeyError as exc:
         raise ValueError(f"Unknown model: {name}. Available: {list(MODEL_REGISTRY)}") from exc

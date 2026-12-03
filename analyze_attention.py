@@ -74,14 +74,15 @@ def save_rows(path, rows):
         writer.writerows(rows)
 
 
-def plot_results(runs, out):
-    colors = {"m0": "#3265a8", "m1": "#ce7742", "m2": "#4a936b"}
+def plot_results(runs, out, display_names=None):
+    display_names = display_names or {name: name.upper() for name in runs}
+    colors = dict(zip(runs, ("#3265a8", "#ce7742", "#4a936b")))
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
     for name, run in runs.items():
         history = run["history"]
         epochs = [int(row["epoch"]) for row in history]
-        axes[0].plot(epochs, [float(row["val_loss"]) for row in history], label=name.upper(), color=colors[name])
-        axes[1].plot(epochs, [float(row["val_accuracy"]) for row in history], label=name.upper(), color=colors[name])
+        axes[0].plot(epochs, [float(row["val_loss"]) for row in history], label=display_names[name], color=colors[name])
+        axes[1].plot(epochs, [float(row["val_accuracy"]) for row in history], label=display_names[name], color=colors[name])
     for ax, label in zip(axes, ("Validation loss", "Validation accuracy")):
         ax.set(xlabel="Epoch", ylabel=label)
         ax.grid(alpha=0.25)
@@ -90,12 +91,12 @@ def plot_results(runs, out):
     fig.savefig(out / "validation_comparison.png", dpi=180)
     plt.close(fig)
 
-    classes = runs["m0"]["metadata"]["classes"]
+    classes = next(iter(runs.values()))["metadata"]["classes"]
     x = np.arange(len(classes))
     fig, ax = plt.subplots(figsize=(10, 3.8))
     for offset, (name, run) in enumerate(runs.items()):
         values = [run["metrics"]["per_class_accuracy"][cls] for cls in classes]
-        ax.bar(x + (offset - 1) * 0.26, values, width=0.26, label=name.upper(), color=colors[name])
+        ax.bar(x + (offset - 1) * 0.26, values, width=0.26, label=display_names[name], color=colors[name])
     ax.set(xticks=x, xticklabels=classes, ylim=(0, 1), ylabel="Accuracy", title="Test accuracy by class")
     ax.tick_params(axis="x", labelrotation=35, labelsize=8)
     ax.legend(ncol=3, fontsize=8)
@@ -108,7 +109,7 @@ def plot_results(runs, out):
         matrix = np.asarray(run["metrics"]["confusion_matrix"], dtype=float)
         fractions = matrix / np.maximum(matrix.sum(axis=1, keepdims=True), 1)
         image = ax.imshow(fractions, vmin=0, vmax=1, cmap="Blues")
-        ax.set(title=name.upper(), xticks=range(10), yticks=range(10),
+        ax.set(title=display_names[name], xticks=range(10), yticks=range(10),
                xticklabels=classes, yticklabels=classes, xlabel="Predicted")
         ax.tick_params(axis="x", labelrotation=90, labelsize=6)
         ax.tick_params(axis="y", labelsize=6)

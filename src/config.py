@@ -18,6 +18,9 @@ class ExperimentConfig:
     smoothing_epsilon: float = 0.1
     t_max: int = 30
     eta_min: float = 1e-5
+    input_size: int = 32
+    normalization: str = "cifar_train"
+    pretrained: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)

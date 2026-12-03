@@ -14,6 +14,9 @@ data-project3/
 ├── run_attention.py        # M0 复用 T3、M1/M2 顺序训练
 ├── analyze_attention.py    # 注意力结构结果及复杂度汇总
 ├── attention_smoke.py      # 注意力模型 GPU 合成样本检查
+├── run_resnet.py           # R0 复用 M2、R1/R2 顺序训练
+├── analyze_resnet.py       # ResNet 与迁移学习汇总
+├── resnet_smoke.py         # ResNet 合成样本训练检查
 ├── src/
 │   ├── config.py           # 实验配置
 │   ├── data.py             # 分层划分、训练集统计量、DataLoader
@@ -121,6 +124,8 @@ $t0 = "outputs/$strategy"
 
 每组新训练写入 `outputs/optimization/<策略>/t1` 至 `t3`，包含配置、逐轮验证指标、实际使用的学习率、每轮耗时、最佳权重和真实测试结果。紧凑的汇总文件写入 `outputs/optimization/<策略>/analysis/`：`optimization_comparison.csv`、`early_stopping_analysis.csv`、验证 Loss/Accuracy 组合图及学习率曲线。T4-T7 的 `test_accuracy` 留空；若某个历史 T0 没有每轮耗时，节省时间也留空，绝不据此虚构数值。已有第一阶段目录不会被修改或覆盖。
 
+报告可使用 `outputs/optimization/a3/analysis/early_stopping_figure.png` 展示 T3 的早停代价；它由 `python plot_early_stopping.py` 从完整训练日志及离线模拟 CSV 生成，已存在时脚本拒绝覆盖。图中 patience=3 于第 16 轮模拟停止，节省 14 轮，但停止前最佳验证准确率 88.24% 低于完整训练的 91.20%；patience=5 则未提前停止。图中的早停结果没有独立测试准确率。
+
 ## 第三阶段：CBAM 与 Transformer 注意力机制
 
 M0 直接复用 `outputs/optimization/a3/t3`，不训练；M1 为原 CNN 三个卷积块各自在第二次 ReLU 与 MaxPool 之间加入 CBAM，通道缩减比 16、空间卷积核 7；M2 保留原三个卷积块，在 `256×4×4` 特征图之后加入可学习位置编码和单层 Transformer Encoder（16 个 256 维 token、4 头、FFN 512、dropout 0.1），最后对 token 取均值并接线性分类层。
@@ -140,3 +145,41 @@ M1/M2 的 Mixup、Cosine Annealing、标签平滑 0.05、30 轮、数据划分�
 当前工作区的 `outputs/attention/m1` 保留了中断训练的前 7 轮，不能直接用默认目录重跑。完整重新训练请添加 `--output-root outputs/attention-manual`；M1、M2 和汇总均会写入该新目录。当前 checkpoint 只保存最佳模型权重，没有优化器与调度器状态，因此不能严格续训。
 
 FLOPs 口径：单张 `3×32×32` 图像、前向传播，乘法加法各算 1 FLOP；统计卷积、线性层及 Transformer 的 QKV/输出投影和 QK/AV 矩阵乘法。不计池化、归一化、激活、softmax、位置编码加法、注意力门控及反向传播。它是可复核的近似运算量，不等于实际训练速度；三个模型使用完全相同的统计口径。训练耗时取 `history.csv` 中 30 个 `epoch_seconds` 之和，不含数据加载前处理、最终测试和绘图。
+
+## 第四阶段：ResNet-18 与预训练迁移学习
+
+R0 直接复用 `outputs/attention-manual/m2` 的 CNN + Transformer，不复制、不重训。R1/R2 都使用 torchvision ResNet-18，分类头为 `Linear(512,10)`，全量训练不冻结骨干；R1 `weights=None`，R2 `ResNet18_Weights.DEFAULT`。R2 在训练前对加载后的骨干首层与预训练权重进行一致性核对，网络下载或校验失败会直接报错，绝不退回随机初始化。配置保存权重来源、核对标记和初始化后首层权重的 SHA-256。
+
+R1/R2 使用相同的原训练/验证划分、种子、batch size 128、30 轮预算、Mixup、标签平滑 0.05、AdamW、权重衰减 1e-4、Cosine Annealing (`T_max=30, eta_min=1e-5`)；输入为将 CIFAR-10 的 `32×32` 图像放大到 `128×128`，并使用 ImageNet mean/std 归一化。训练增强先在原始 32×32 图像上做裁剪/翻转，再缩放至 128×128；验证和测试仅缩放及归一化。统一学习率固定为 `3e-4`：相对于从零训练的 T3 学习率 `1e-3` 更温和，以降低全量微调预训练权重的风险，同时保持随机初始化 R1 有可用的更新幅度；此处不进行超参数搜索。R1/R2 只改变权重初始化。
+
+M2/R0 仍使用 32×32 与 CIFAR 训练集统计量，学习率也不同，因此 R0 vs R1 是完整系统的性能比较，不能孤立归因于架构。`128×128` 放大不增加原图信息。报告中必须说明这些限制。
+
+运行前先验证代码：
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe resnet_smoke.py
+```
+
+本阶段只完成代码与检查，正式训练由你执行：
+
+```powershell
+.\.venv\Scripts\python.exe run_resnet.py --experiment all
+```
+
+该入口读取并核对 R0，依次运行 R1、R2，随后自动生成 `outputs/resnet/analysis/` 中的综合 CSV、验证 Loss/Accuracy 组合图、类别准确率图与三模型混淆矩阵。单独运行可选 `--experiment r1` 或 `r2`；两组都完成后使用 `.\.venv\Scripts\python.exe analyze_resnet.py` 汇总。结果分别保存在 `outputs/resnet/r1`、`outputs/resnet/r2`，不会覆盖已有阶段数据。若 R2 首次下载失败，修复网络后单独执行 `--experiment r2`，无需重跑已完成的 R1。
+
+FLOPs 与前一阶段使用相同的卷积/线性/注意力矩阵乘法统计口径，但分别按 R0 的 `32×32` 和 R1/R2 的 `128×128` 计算单图前向运算；不计池化、归一化、激活、残差加法及反向传播，不能直接用 FLOPs 预测训练耗时。每个模型都通过 `gradcam_target_layer` 提供最后一层卷积作为后续 Grad-CAM 的入口。
+
+## 第五阶段：Grad-CAM 与误分类分析
+
+复用已完成的 M0（`outputs/optimization/a3/t3`）、M1/M2（`outputs/attention-manual/`）和预训练 R2（`outputs/resnet/r2`）最佳权重，无需训练。程序先在原测试集上重新预测全部 10,000 张图，并将各模型混淆矩阵与保存的测试结果逐项核对。随后用种子 2026，在四种预测条件中各随机选一张；“四组均错”优先从真实类别为猫或狗的候选中选取。样本选择不参考热力图。
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_gradcam.py --device cuda
+```
+
+输出至新的 `outputs/interpretability/`：`gradcam_comparison.png`（4 行 × 5 列）、`selected_predictions.csv`、`confusion_summary.csv`、`analysis_config.json` 和 `analysis.md`。脚本拒绝覆盖非空输出目录；再次运行时请用 `--output-dir` 指定新目录。可调整 `--seed`、`--data-dir`、`--batch-size` 和 `--device`。`analysis_config.json` 记录四张图的测试集原始索引、候选数量、权重位置与预处理。
+
+三种 CNN 的 Grad-CAM 目标层均为最后一个卷积块的第二个卷积层：它保留空间信息，且输出继续进入 GAP、CBAM 或 Transformer。R2 选最后一个 ResNet 残差块的第一个卷积层：它仍接近分类头，且避免最后一个卷积层在部分真实类别上产生全零 CAM。全部热力图以**真实类别**为反传目标，而标题显示模型预测类别及其 softmax 置信度；颜色映射固定为 `turbo`，透明度 0.42，展示图统一 128×128。M0/M1/M2 仍用 32×32 与 CIFAR 训练集归一化，R2 仍用 128×128 与 ImageNet 归一化。Grad-CAM 只提示哪些位置对目标类别得分有贡献，不能据此推断因果关系，也不代表不同架构的热力图数值可直接定量比较。

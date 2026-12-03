@@ -10,7 +10,7 @@ from src.split import load_or_create_split, training_statistics
 class SplitTests(unittest.TestCase):
     def test_stratification_and_reuse(self):
         labels = np.repeat(np.arange(10), 12)
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as directory:
             path = Path(directory) / "split.npz"
             train, val = load_or_create_split(labels, path, seed=42, val_per_class=2)
             self.assertEqual(len(train), 100)

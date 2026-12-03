@@ -17,13 +17,15 @@ AUGMENT_PARAMETERS = {
 }
 
 
-def train_transform(strategy: str, mean, std):
+def train_transform(strategy: str, mean, std, input_size: int = 32):
     if strategy not in STRATEGIES:
         raise ValueError(f"Unknown augmentation strategy: {strategy}")
     operations = []
     if strategy != "a0":
         operations += [transforms.RandomCrop(**AUGMENT_PARAMETERS["crop"]),
                        transforms.RandomHorizontalFlip(AUGMENT_PARAMETERS["flip_probability"])]
+    if input_size != 32:
+        operations.append(transforms.Resize((input_size, input_size)))
     operations += [transforms.ToTensor(), transforms.Normalize(mean, std)]
     if strategy == "a2":
         operations.append(transforms.RandomErasing(**AUGMENT_PARAMETERS["erasing"]))

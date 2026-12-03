@@ -1,6 +1,7 @@
 """Train CIFAR-10 baseline, augmentation, or T1-T3 optimization experiments."""
 import argparse
 import csv
+import hashlib
 import json
 import platform
 import random
@@ -51,6 +52,9 @@ def parse_args():
     parser.add_argument("--learning-rate", type=float, default=1e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--model", default="baseline_cnn")
+    parser.add_argument("--input-size", type=int, default=32)
+    parser.add_argument("--normalization", choices=("cifar_train", "imagenet"), default="cifar_train")
+    parser.add_argument("--pretrained", action="store_true", help="Load and verify ImageNet ResNet-18 weights")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     args = parser.parse_args()
     if args.experiment:
@@ -66,9 +70,13 @@ def parse_args():
     if args.learning_rate <= 0 or args.weight_decay < 0:
         parser.error("learning-rate must be positive; weight-decay must be nonnegative")
     if args.experiment and (args.seed, args.val_per_class, args.batch_size, args.epochs,
-                            args.learning_rate, args.weight_decay, args.model) != (
-                            42, 500, 128, 30, 1e-3, 1e-4, "baseline_cnn"):
+                            args.learning_rate, args.weight_decay, args.model,
+                            args.input_size, args.normalization, args.pretrained) != (
+                            42, 500, 128, 30, 1e-3, 1e-4, "baseline_cnn",
+                            32, "cifar_train", False):
         parser.error("T1-T3 require the controlled baseline model and 30-epoch training settings")
+    if args.input_size < 32 or (args.pretrained and args.model != "resnet18"):
+        parser.error("Require input-size >= 32; pretrained is only valid for resnet18")
     if not 0 <= args.smoothing_epsilon < 1 or args.t_max < 1 or args.eta_min < 0:
         parser.error("Require 0 <= smoothing-epsilon < 1, positive t-max, nonnegative eta-min")
     if args.cosine and args.eta_min >= args.learning_rate:
@@ -92,7 +100,9 @@ def main():
                               augmentation=args.augmentation, experiment=args.experiment,
                               cosine=args.cosine, label_smoothing=args.label_smoothing,
                               smoothing_epsilon=args.smoothing_epsilon,
-                              t_max=args.t_max, eta_min=args.eta_min)
+                              t_max=args.t_max, eta_min=args.eta_min,
+                              input_size=args.input_size, normalization=args.normalization,
+                              pretrained=args.pretrained)
     if args.device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA requested but unavailable")
     device = torch.device("cuda" if args.device == "auto" and torch.cuda.is_available() else
@@ -101,14 +111,21 @@ def main():
         raise FileExistsError(f"Output directory already contains a run: {args.output_dir}")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     set_seed(config.seed)
+    train_loader, val_loader, test_loader, metadata = build_loaders(
+        args.data_dir, args.output_dir, config.seed, config.val_per_class,
+        config.batch_size, config.num_workers, args.download, config.augmentation,
+        config.input_size, config.normalization)
+    model = build_model(config.model_name, num_classes=len(metadata["classes"]),
+                        pretrained=config.pretrained).to(device)
+    backbone_hash = (hashlib.sha256(model.backbone.conv1.weight.detach().cpu().numpy().tobytes()).hexdigest()
+                     if config.model_name == "resnet18" else None)
     (args.output_dir / "run_config.json").write_text(json.dumps({**config.to_dict(), "device": str(device),
         "python": platform.python_version(), "torch": torch.__version__,
         "torchvision": __import__("torchvision").__version__,
-        "augmentation_parameters": AUGMENT_PARAMETERS}, indent=2), encoding="utf-8")
-    train_loader, val_loader, test_loader, metadata = build_loaders(
-        args.data_dir, args.output_dir, config.seed, config.val_per_class,
-        config.batch_size, config.num_workers, args.download, config.augmentation)
-    model = build_model(config.model_name, num_classes=len(metadata["classes"])).to(device)
+        "augmentation_parameters": AUGMENT_PARAMETERS,
+        "pretrained_weights_name": getattr(model, "pretrained_weights_name", None),
+        "pretrained_verified": getattr(model, "pretrained_verified", False),
+        "initial_backbone_conv1_sha256": backbone_hash}, indent=2), encoding="utf-8")
     optimizer = torch.optim.AdamW(model.parameters(), lr=config.learning_rate,
                                   weight_decay=config.weight_decay)
     train_criterion = nn.CrossEntropyLoss(
