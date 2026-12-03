@@ -1,0 +1,7 @@
+data/
+outputs/
+.venv/
+.uv-cache/
+.mplconfig/
+__pycache__/
+*.pyc
