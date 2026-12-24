@@ -1,0 +1,6 @@
+deps/
+.mpl/
+__pycache__/
+.venv/
+*.zip
+*.log

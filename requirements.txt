@@ -1,0 +1,8 @@
+torch==2.14.1
+numpy==2.5.4
+matplotlib==3.11.2
+sentencepiece==0.2.3
+sacrebleu==2.6.0
+bert-score==0.3.13
+transformers==4.53.3
+pandas==2.3.3
